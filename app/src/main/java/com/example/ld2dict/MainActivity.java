@@ -15,9 +15,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.text.Editable;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.WebView;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -56,11 +58,30 @@ public class MainActivity extends Activity {
     private Ld2Dictionary dict;
     private String loadedName;
     private boolean loading;
+    private boolean suppress;
+    private static final int MAX_SUGGESTIONS = 3;
 
     private static void rtl(View v) {
         if (Build.VERSION.SDK_INT >= 17) {
             v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         }
+    }
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void hideKeyboard() {
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+    }
+
+    private void updateListHeight() {
+        int n = Math.min(shown.size(), MAX_SUGGESTIONS);
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) list.getLayoutParams();
+        lp.height = n * dp(40) + (n > 0 ? 2 : 0);
+        list.setLayoutParams(lp);
+        list.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
     }
 
     private File dictDir() {
@@ -76,38 +97,49 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(12, 12, 12, 12);
+        root.setPadding(dp(6), dp(4), dp(6), dp(4));
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         spinner = new Spinner(this);
-        top.addView(spinner, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(spinner, new LinearLayout.LayoutParams(0, dp(44), 1f));
         Button add = new Button(this);
         add.setText("+");
+        add.setMinWidth(dp(44));
+        add.setMinimumWidth(dp(44));
+        add.setMinHeight(dp(40));
+        add.setMinimumHeight(dp(40));
         add.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 pickFiles();
             }
         });
-        top.addView(add);
+        top.addView(add, new LinearLayout.LayoutParams(dp(48), dp(44)));
         Button del = new Button(this);
         del.setText("\u2212");
+        del.setMinWidth(dp(44));
+        del.setMinimumWidth(dp(44));
+        del.setMinHeight(dp(40));
+        del.setMinimumHeight(dp(40));
         del.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 confirmDelete();
             }
         });
-        top.addView(del);
+        top.addView(del, new LinearLayout.LayoutParams(dp(48), dp(44)));
         root.addView(top);
 
         status = new TextView(this);
         status.setText("הוסף מילון בלחיצה על +");
+        status.setTextSize(11);
+        status.setSingleLine(true);
+        status.setEllipsize(TextUtils.TruncateAt.END);
         root.addView(status);
 
         input = new EditText(this);
         input.setHint("חיפוש / Search");
         input.setSingleLine(true);
-        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         rtl(input);
         input.setTextSize(20);
         root.addView(input);
@@ -116,19 +148,33 @@ public class MainActivity extends Activity {
         listAdapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, shown) {
             @Override
             public View getView(int position, View convertView, android.view.ViewGroup parent) {
-                View v = super.getView(position, convertView, parent);
-                rtl(v);
-                return v;
+                TextView t;
+                if (convertView instanceof TextView) {
+                    t = (TextView) convertView;
+                } else {
+                    t = new TextView(getContext());
+                    t.setTextSize(18);
+                    t.setSingleLine(true);
+                    t.setEllipsize(TextUtils.TruncateAt.END);
+                    t.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                    t.setPadding(dp(10), 0, dp(10), 0);
+                    t.setMinHeight(dp(40));
+                    t.setHeight(dp(40));
+                    rtl(t);
+                }
+                t.setText(getItem(position));
+                return t;
             }
         };
         list.setAdapter(listAdapter);
+        list.setVisibility(View.GONE);
         root.addView(list, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+                LinearLayout.LayoutParams.MATCH_PARENT, 0));
 
         web = new WebView(this);
         web.getSettings().setDefaultTextEncodingName("utf-8");
         root.addView(web, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 2f));
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
 
@@ -156,18 +202,33 @@ public class MainActivity extends Activity {
             }
 
             public void afterTextChanged(Editable s) {
-                search(true);
+                if (!suppress) search();
             }
         });
         input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent e) {
-                search(true);
+                hideKeyboard();
+                list.setVisibility(View.GONE);
                 return true;
+            }
+        });
+        input.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (results.length > 0) updateListHeight();
             }
         });
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
-                if (pos < results.length) showEntry(results[pos]);
+                if (pos < results.length) {
+                    int entry = results[pos];
+                    showEntry(entry);
+                    suppress = true;
+                    input.setText(dict.word(entry));
+                    input.setSelection(input.getText().length());
+                    suppress = false;
+                    list.setVisibility(View.GONE);
+                    hideKeyboard();
+                }
             }
         });
 
@@ -223,7 +284,7 @@ public class MainActivity extends Activity {
                             dict = fd;
                             loadedName = name;
                             status.setText(name + " \u2014 " + fd.size() + " ערכים");
-                            search(true);
+                            search();
                             // user may have switched while loading
                             int pos = spinner.getSelectedItemPosition();
                             if (pos >= 0 && pos < dictNames.size()
@@ -240,15 +301,23 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void search(boolean autoShowFirst) {
+    private void search() {
         if (dict == null) return;
         String q = input.getText().toString();
-        results = dict.prefixSearch(q, 100);
+        results = dict.prefixSearch(q, 50);
         shown.clear();
         for (int id : results) shown.add(dict.word(id));
         listAdapter.notifyDataSetChanged();
-        if (autoShowFirst && results.length > 0) showEntry(results[0]);
-        else if (results.length == 0) web.loadData("", "text/html", "UTF-8");
+        updateListHeight();
+        if (results.length > 0) {
+            showEntry(results[0]);
+        } else if (q.trim().length() > 0) {
+            web.loadDataWithBaseURL(null,
+                    "<html><body dir='auto' style='font-size:18px;margin:8px'>לא נמצאו תוצאות</body></html>",
+                    "text/html", "UTF-8", null);
+        } else {
+            web.loadData("", "text/html", "UTF-8");
+        }
     }
 
     private void showEntry(int id) {
