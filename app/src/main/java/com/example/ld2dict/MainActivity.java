@@ -3,11 +3,13 @@ package com.example.ld2dict;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
+import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -55,6 +57,12 @@ public class MainActivity extends Activity {
     private String loadedName;
     private boolean loading;
 
+    private static void rtl(View v) {
+        if (Build.VERSION.SDK_INT >= 17) {
+            v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        }
+    }
+
     private File dictDir() {
         File d = new File(getFilesDir(), "dicts");
         if (!d.exists()) d.mkdirs();
@@ -100,7 +108,7 @@ public class MainActivity extends Activity {
         input.setHint("חיפוש / Search");
         input.setSingleLine(true);
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        input.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        rtl(input);
         input.setTextSize(20);
         root.addView(input);
 
@@ -109,7 +117,7 @@ public class MainActivity extends Activity {
             @Override
             public View getView(int position, View convertView, android.view.ViewGroup parent) {
                 View v = super.getView(position, convertView, parent);
-                ((TextView) v).setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+                rtl(v);
                 return v;
             }
         };
@@ -259,11 +267,22 @@ public class MainActivity extends Activity {
     }
 
     private void pickFiles() {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        Intent i;
+        if (Build.VERSION.SDK_INT >= 19) {
+            i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        } else {
+            i = new Intent(Intent.ACTION_GET_CONTENT);
+        }
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
-        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        startActivityForResult(i, REQ_PICK);
+        if (Build.VERSION.SDK_INT >= 18) {
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        }
+        try {
+            startActivityForResult(i, REQ_PICK);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "לא נמצא סייר קבצים לבחירת קובץ", Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override
@@ -271,7 +290,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req != REQ_PICK || res != RESULT_OK || data == null) return;
         final List<Uri> uris = new ArrayList<Uri>();
-        ClipData clip = data.getClipData();
+        ClipData clip = Build.VERSION.SDK_INT >= 16 ? data.getClipData() : null;
         if (clip != null) {
             for (int i = 0; i < clip.getItemCount(); i++) uris.add(clip.getItemAt(i).getUri());
         } else if (data.getData() != null) {

@@ -8,7 +8,7 @@ android {
 
     defaultConfig {
         applicationId "com.example.ld2dict"
-        minSdk 21
+        minSdk 16
         targetSdk 34
         versionCode 1
         versionName "1.0"

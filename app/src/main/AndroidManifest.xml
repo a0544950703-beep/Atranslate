@@ -6,7 +6,7 @@
         android:label="מילון LD2"
         android:largeHeap="true"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.DarkActionBar">
+        android:theme="@android:style/Theme.Holo.Light.DarkActionBar">
         <activity
             android:name=".MainActivity"
             android:exported="true"
