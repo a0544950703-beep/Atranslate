@@ -33,6 +33,24 @@ public class Ld2Dictionary {
         return total;
     }
 
+    /** True if most headwords are Hebrew (a Hebrew-to-X dictionary). */
+    public boolean hebrewSource() {
+        int he = 0, la = 0;
+        int step = Math.max(1, total / 400);
+        for (int i = 0; i < total; i += step) {
+            String w = words[i];
+            boolean h = false, l = false;
+            for (int k = 0; k < w.length(); k++) {
+                char c = w.charAt(k);
+                if (c >= 0x05d0 && c <= 0x05ea) h = true;
+                else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) l = true;
+            }
+            if (h) he++;
+            else if (l) la++;
+        }
+        return he > la;
+    }
+
     public String word(int id) {
         return words[id];
     }
